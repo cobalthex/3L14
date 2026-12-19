@@ -3,6 +3,7 @@ extern crate core;
 pub mod render_passes;
 pub mod colors;
 pub use colors::Rgba;
+
 pub mod renderer;
 pub use renderer::*;
 pub mod view;
@@ -19,3 +20,5 @@ pub mod skeleton_poser;
 pub mod material_classes;
 pub mod passes;
 pub mod map_render;
+
+nab_3l14::embed_codegen!();

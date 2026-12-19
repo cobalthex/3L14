@@ -1,4 +1,5 @@
-use std::env;
+use std::io::Write;
+use std::{env, fs};
 use std::path::PathBuf;
 
 pub mod winres;
@@ -30,9 +31,34 @@ impl Default for ProjectDirs
     }
 }
 
+pub fn codegen_features()
+{
+    let cargo_manifest_path = env::var_os("CARGO_MANIFEST_PATH").unwrap();
+    let cargo_manifest: toml::Value = toml::from_str(&fs::read_to_string(&cargo_manifest_path).expect("Failed to read cargo manifest")).expect("Failed to parse cargo manifest");
+
+    println!("cargo:rerun-if-changed={}", cargo_manifest_path.display());
+
+    let features = cargo_manifest.get("features")
+        .and_then(toml::Value::as_table)
+        .map(|table| table.keys().filter(|k| *k != "default").collect::<Box<_>>())
+        .unwrap_or_default();
+
+    let mut generated_file = PathBuf::from(env::var_os("OUT_DIR").unwrap()).clone();
+    generated_file.push("generated.rs");
+
+    let mut writer = std::fs::File::create(generated_file).unwrap();
+    writeln!(writer, "// All of the build features for this crate and if they are enabled").unwrap();
+    writeln!(writer, "const BUILD_FEATURES: [(&'static str, bool); {}] = [", features.len()).unwrap();
+    for feature in features.iter()
+    {
+        writeln!(writer, "\t(\"{feature}\", cfg!(feature = \"{feature}\")),").unwrap();
+    }
+    writeln!(writer, "];").unwrap();
+}
+
 pub fn build_exe()
 {
-    winres::generate_windows_resources();
+    codegen_features();
 
-    // codegen?
+    winres::generate_windows_resources();
 }

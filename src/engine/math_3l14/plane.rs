@@ -51,11 +51,11 @@ impl Plane
     #[inline] #[must_use]
     pub fn origin(self) -> Vec3A { self.normal() * self.0.w }
 
-    // negate the normal
+    // Reverse the plane orientation without moving it.
     #[inline] #[must_use]
     pub fn flipped(self) -> Self
     {
-        Self(Vec4::new(-self.0.x, -self.0.y, -self.0.z, self.0.w))
+        Self(-self.0)
     }
     // negate the distance
     #[inline] #[must_use]
@@ -205,10 +205,10 @@ mod tests
     #[test]
     fn point_facing()
     {
-        let plane = Plane::new(Vec3A::new(1.0, 0.0, 0.0), 2.0);
+        let plane = Plane::new(Vec3A::new(1.0, 0.0, 0.0), -2.0);
 
-        assert_eq!(plane.signed_distance_to(Vec3A::new(5.0, 0.0, 0.0)), 7.0);
-        assert_eq!(plane.signed_distance_to(Vec3A::new(-2.0, 0.0, 0.0)), 0.0);
+        assert_eq!(plane.signed_distance_to(Vec3A::new(5.0, 0.0, 0.0)), 3.0);
+        assert_eq!(plane.signed_distance_to(Vec3A::new(2.0, 0.0, 0.0)), 0.0);
 
         assert!(matches!(plane.get_facing(Vec3A::new(5.0, 0.0, 0.0)), Facing::InFront));
         assert!(matches!(plane.get_facing(Vec3A::new(2.0, 0.0, 0.0)), Facing::On));
@@ -222,9 +222,25 @@ mod tests
     }
 
     #[test]
+    fn flipped_reverses_plane_without_moving_it()
+    {
+        let plane = Plane::new(Vec3A::new(1.0, 0.0, 0.0), -2.0);
+        let flipped = plane.flipped();
+
+        for point in [
+            Vec3A::new(0.0, 1.0, 2.0),
+            Vec3A::new(2.0, 0.0, 0.0),
+            Vec3A::new(5.0, -1.0, 3.0),
+        ]
+        {
+            assert_relative_eq!(flipped.signed_distance_to(point), -plane.signed_distance_to(point));
+        }
+    }
+
+    #[test]
     fn sphere_facing()
     {
-        let plane = Plane::new(Vec3A::new(1.0, 0.0, 0.0), 2.0);
+        let plane = Plane::new(Vec3A::new(1.0, 0.0, 0.0), -2.0);
         assert!(matches!(plane.get_facing(Sphere::new(Vec3::new(5.0, 0.0, 0.0), 1.5)), Facing::InFront));
         assert!(matches!(plane.get_facing(Sphere::new(Vec3::new(2.0, 0.0, 0.0), 1.5)), Facing::On));
         assert!(matches!(plane.get_facing(Sphere::new(Vec3::new(1.0, 0.0, 0.0), 1.5)), Facing::On));

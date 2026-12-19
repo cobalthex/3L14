@@ -1,5 +1,5 @@
 use crate::pipeline_sorter::PipelineSorter;
-use crate::{debug_label, pipeline_sorter, Renderer, colors, render_passes};
+use crate::{debug_label, pipeline_sorter, Renderer, colors, render_passes, RenderFrame};
 use arrayvec::ArrayVec;
 use glam::{Mat4, Vec2, Vec3, Vec4Swizzles};
 use triomphe::Arc;
@@ -148,10 +148,8 @@ pub struct View<'f>
     placeholder_texture: Texture,
     placeholder_texture_view: TextureView,
 
-    #[cfg(debug_draw)]
     pub debug_draw: DebugDraw,
-    #[cfg(debug_draw)]
-    pub debug_stats: DebugStats
+    pub debug_stats: DebugStats,
 }
 impl<'f> View<'f>
 {
@@ -190,7 +188,6 @@ impl<'f> View<'f>
         }, TextureDataOrder::LayerMajor, &xor);
         let placeholder_texture_view = placeholder_texture.create_view(&Default::default());
 
-        #[cfg(debug_draw)]
         let debug_draw = DebugDraw::new(&renderer);
 
         Self
@@ -208,9 +205,7 @@ impl<'f> View<'f>
             renderer,
             placeholder_texture,
             placeholder_texture_view,
-            #[cfg(debug_draw)]
             debug_draw,
-            #[cfg(debug_draw)]
             debug_stats: DebugStats::default(),
         }
     }
@@ -219,9 +214,7 @@ impl<'f> View<'f>
                  runtime: Duration,
                  camera: &Camera,
                  clip_camera: &Camera,
-                 debug_mode: DebugMode,
-                 #[cfg(debug_draw)]
-                 gui_ctx: &egui::Context)
+                 debug_mode: DebugMode)
     {
         self.runtime = runtime;
         self.debug_mode = debug_mode;
@@ -231,107 +224,117 @@ impl<'f> View<'f>
         self.shadow_pass.clear();
         self.opaque_pass.clear();
         self.used_uniforms_pools.clear();
-        #[cfg(debug_draw)]
-        self.debug_draw.begin(camera, egui_ctx);
-        #[cfg(debug_draw)]
-        self.debug_stats = DebugStats::default();
+        #[cfg(feature = "debug_draw")]
+        {
+            // TODO: don't use egui context for text drawing?
+            self.debug_draw.begin(camera, self.renderer.debug_gui());
+            self.debug_stats = DebugStats::default();
+        }
     }
 
     // TODO: compute lights influence
     // TODO: instancing
 
-    pub fn submit(&mut self, render_pass: &mut RenderPass)
+    pub fn submit(&mut self, render_frame: &RenderFrame, encoder: &mut wgpu::CommandEncoder)
     {
         puffin::profile_scope!("View submission");
 
-        let camera = self.pipeline_cache.uniforms.take_camera();
         {
-            let mut camera_writer = camera.record(self.renderer.queue());
-            // TODO: view/proj order may be arch dependent?
-            camera_writer.write_type(0, CameraUniform::new(self.camera_mtx, self.runtime));
-        }
+            // TODO: don't clear if skybox
+            let mut render_pass = render_passes::scene(
+                render_frame,
+                encoder,
+                Some(colors::DARK_GRAY));
+            let render_pass = &mut render_pass;
 
-        // TODO: each pass has explicit rules
-        let passes = [&mut self.shadow_pass, &mut self.opaque_pass];
-        for (pipeline_key, draws) in passes.into_iter().flat_map(|pass| pass.sort())
-        {
-            if !self.pipeline_cache.try_apply(render_pass, pipeline_key)
+            let camera = self.pipeline_cache.uniforms.take_camera();
             {
-                // panic!("can this happen?");
-                continue;
+                let mut camera_writer = camera.record(self.renderer.queue());
+                // TODO: view/proj order may be arch dependent?
+                camera_writer.write_type(0, CameraUniform::new(self.camera_mtx, self.runtime));
             }
 
-            for draw in draws
+            // TODO: each pass has explicit rules
+            let passes = [&mut self.shadow_pass, &mut self.opaque_pass];
+            for (pipeline_key, draws) in passes.into_iter().flat_map(|pass| pass.sort())
             {
-                let mesh = &draw.geometry.meshes[draw.mesh_index as usize];
-
-                // todo: codify bind group indices into enum?
-
-                camera.bind(render_pass, 0, 0);
-                self.used_uniforms_pools[(draw.transform_uniform_id >> 8) as usize].bind(render_pass, 1, draw.transform_uniform_id as u8);
-                if let Some(poses_uniform_id) = draw.poses_uniform_id
+                if !self.pipeline_cache.try_apply(render_pass, pipeline_key)
                 {
-                    self.used_uniforms_pools[(poses_uniform_id >> 8) as usize].bind(render_pass, 2, poses_uniform_id as u8);
-                }
-                else
-                {
-                    // data is unused/unread, so buffer index does not matter
-                    self.pipeline_cache.uniforms.take_poses().bind(render_pass, 2, 0);
+                    // panic!("can this happen?");
+                    continue;
                 }
 
-                if let Some(mtl) = draw.material
+                for draw in draws
                 {
-                    // TODO: don't create on the fly
-                    let mut bge = ArrayVec::<_, 18>::new();
-                    bge.push(BindGroupEntry
+                    let mesh = &draw.geometry.meshes[draw.mesh_index as usize];
+
+                    // todo: codify bind group indices into enum?
+
+                    camera.bind(render_pass, 0, 0);
+                    self.used_uniforms_pools[(draw.transform_uniform_id >> 8) as usize].bind(render_pass, 1, draw.transform_uniform_id as u8);
+                    if let Some(poses_uniform_id) = draw.poses_uniform_id
                     {
-                        binding: bge.len() as u32,
-                        resource: mtl.0.props.as_entire_binding(),
-                    });
-                    bge.push(BindGroupEntry
+                        self.used_uniforms_pools[(poses_uniform_id >> 8) as usize].bind(render_pass, 2, poses_uniform_id as u8);
+                    } else {
+                        // data is unused/unread, so buffer index does not matter
+                        self.pipeline_cache.uniforms.take_poses().bind(render_pass, 2, 0);
+                    }
+
+                    if let Some(mtl) = draw.material
                     {
-                        binding: bge.len() as u32,
-                        resource: BindingResource::Sampler(self.pipeline_cache.default_sampler())
-                    });
-                    for tex in &mtl.1
-                    {
+                        // TODO: don't create on the fly
+                        let mut bge = ArrayVec::<_, 18>::new();
                         bge.push(BindGroupEntry
                         {
                             binding: bge.len() as u32,
-                            resource: BindingResource::TextureView(&tex.gpu_view),
-                        })
-                    }
-                    // TODO: TEMP HACK
-                    if mtl.1.is_empty()
-                    {
+                            resource: mtl.0.props.as_entire_binding(),
+                        });
                         bge.push(BindGroupEntry
                         {
                             binding: bge.len() as u32,
-                            resource: BindingResource::TextureView(&self.placeholder_texture_view),
-                        })
+                            resource: BindingResource::Sampler(self.pipeline_cache.default_sampler())
+                        });
+                        for tex in &mtl.1
+                        {
+                            bge.push(BindGroupEntry
+                            {
+                                binding: bge.len() as u32,
+                                resource: BindingResource::TextureView(&tex.gpu_view),
+                            })
+                        }
+                        // TODO: TEMP HACK
+                        if mtl.1.is_empty()
+                        {
+                            bge.push(BindGroupEntry
+                            {
+                                binding: bge.len() as u32,
+                                resource: BindingResource::TextureView(&self.placeholder_texture_view),
+                            })
+                        }
+
+                        let mtl_bind_group = self.renderer.device().create_bind_group(&BindGroupDescriptor
+                        {
+                            label: debug_label!("TODO mtl bind group"),
+                            layout: &self.pipeline_cache.get_or_create_bind_layout(mtl.0.class),
+                            entries: &bge,
+                        });
+                        render_pass.set_bind_group(3, &mtl_bind_group, &[]);
                     }
 
-                    let mtl_bind_group = self.renderer.device().create_bind_group(&BindGroupDescriptor
-                    {
-                        label: debug_label!("TODO mtl bind group"),
-                        layout: &self.pipeline_cache.get_or_create_bind_layout(mtl.0.class),
-                        entries: &bge,
-                    });
-                    render_pass.set_bind_group(3, &mtl_bind_group, &[]);
+                    // bind sub-buffers?
+                    render_pass.set_vertex_buffer(0, draw.geometry.vertices.slice(..));
+                    render_pass.set_index_buffer(draw.geometry.indices.slice(..), draw.geometry.index_format);
+                    render_pass.draw_indexed(mesh.index_range.0..mesh.index_range.1, mesh.vertex_range.0 as i32, 0..1);
                 }
-
-                // bind sub-buffers?
-                render_pass.set_vertex_buffer(0, draw.geometry.vertices.slice(..));
-                render_pass.set_index_buffer(draw.geometry.indices.slice(..), draw.geometry.index_format);
-                render_pass.draw_indexed(mesh.index_range.0..mesh.index_range.1, mesh.vertex_range.0 as i32, 0..1);
             }
+
+            self.used_uniforms_pools.push(camera);
         }
 
-        self.used_uniforms_pools.push(camera);
-
+        #[cfg(feature = "debug_draw")]
         {
-            let mut debug_pass = render_passes::debug(&render_frame, &mut encoder);
-            debug_draw.submit(renderer.queue(), &mut debug_pass);
+            let mut debug_pass = render_passes::debug(render_frame, encoder);
+            self.debug_draw.submit(self.renderer.queue(), &mut debug_pass);
         }
     }
 
@@ -345,7 +348,11 @@ impl<'f> View<'f>
     {
         let frustum = Frustum::from_matrix(unsafe { &self.camera_mtx });
 
-        self. debug_stats.total_static_geo = map.map_handle.statics.hierarchy.leaf_count();
+        #[cfg(feature = "debug_draw")]
+        {
+            self.debug_stats.total_static_geo = map.map_handle.statics.hierarchy.leaf_count();
+        }
+
         for (_aabb, placement_index) in map.map_handle.statics.hierarchy.iter_overlapping(frustum)
         {
             let placement = &map.map_handle.statics.geo[placement_index as usize];
@@ -353,8 +360,12 @@ impl<'f> View<'f>
                 else { continue; };
             let transform = Mat4::from_scale_rotation_translation(placement.scale, placement.orientation, placement.position);
             self.draw_model_common(model, transform, None);
-            self.debug_stats. rendered_static_geo += 1;
-            self.debug_draw.draw_wire_cube(transform, colors::CORNFLOWER_BLUE);
+
+            #[cfg(feature = "debug_draw")]
+            {
+                self.debug_stats.rendered_static_geo += 1;
+                self.debug_draw.draw_wire_cube(transform, colors::CORNFLOWER_BLUE);
+            }
         }
     }
 
@@ -414,7 +425,7 @@ impl<'f> View<'f>
             {
                 transform: world_transform,
                 depth,
-                mesh_index,
+            mesh_index,
                 transform_uniform_id: txfm_uniform_id,
                 poses_uniform_id: poses_uniforms,
                 pipeline_hash: shadow_pipeline,

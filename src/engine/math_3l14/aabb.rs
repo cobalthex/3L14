@@ -103,7 +103,7 @@ impl AABB
         let half = self.half_size();
         let new_center = transform.transform_point3(centroid);
         let new_half
-            = transform.x_axis.abs() * half.y
+            = transform.x_axis.abs() * half.x
             + transform.y_axis.abs() * half.y
             + transform.z_axis.abs() * half.z;
         self.min = new_center - new_half.truncate();

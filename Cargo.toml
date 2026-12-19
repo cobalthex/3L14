@@ -93,3 +93,4 @@ winres = "0.1.12"
 [build-dependencies]
 build_3l14.workspace = true
 symlink.workspace = true
+toml.workspace = true

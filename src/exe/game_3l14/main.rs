@@ -18,7 +18,7 @@ use math_3l14::{Angle, Frustum, Transform};
 use nab_3l14::app::{AppFolder, AppRun, ExitReason};
 use nab_3l14::timing::Clock;
 use nab_3l14::utils::array::init_array;
-use nab_3l14::{app, TickCount};
+use nab_3l14::{app, TickCount, embed_codegen, log_build_features};
 use nab_3l14::{CompletionState, RenderFrameNumber, ToggleState};
 use sdl2::event::{Event as SdlEvent, WindowEvent as SdlWindowEvent};
 use sdl2::messagebox::MessageBoxFlag;
@@ -29,6 +29,8 @@ use debug_3l14::debug_gui::DebugGui;
 use graphics_3l14::map_render::MapRender;
 use latch_3l14::{Circuit, CircuitLifecycler, Runtime};
 use world_3l14::assets::map::{Map, MapLifecycler};
+
+embed_codegen!();
 
 #[derive(Debug, Parser)]
 struct CliArgs
@@ -83,6 +85,8 @@ fn main() -> ExitReason
         app::set_panic_hook(keep_alive);
     }
 
+    log_build_features!("app");
+
     #[cfg(feature = "frame_profiler")]
     {
         let server_addr = format!("0.0.0.0:{}", puffin_http::DEFAULT_PORT);
@@ -124,11 +128,11 @@ fn main() -> ExitReason
         , assets_config);
 
     {
-        #[cfg(debug_assertions)]
+        #[cfg(feature = "debug_gui")]
         let debug_gui_savestate_path = app_run.app_dir.join("debug_gui.state");
-        #[cfg(debug_assertions)]
+        #[cfg(feature = "debug_gui")]
         let mut debug_menu_memory;
-        #[cfg(debug_assertions)]
+        #[cfg(feature = "debug_gui")]
         {
             debug_menu_memory = DebugMenuMemory::load(&debug_gui_savestate_path);
             debug_menu_memory.set_state_active_by_name::<debug_gui::AppStats>("App Stats", true); // a big fragile...
@@ -315,7 +319,7 @@ fn main() -> ExitReason
 
             //obj_rot *= Quat::from_rotation_y(0.5 * frame_time.delta_time.as_secs_f32());
 
-            #[cfg(debug_assertions)]
+            #[cfg(feature = "debug_gui")]
             if kbd.is_press(KeyCode::F1)
             {
                 if kbd.has_keymod(KeyMods::ALT)
@@ -333,33 +337,31 @@ fn main() -> ExitReason
             {
                 puffin::profile_scope!("Render frame");
 
-                if let Some(cam) = &clip_camera
-                {
-                    for corner in Frustum::get_corners(&cam.projection().to_matrix(0.1, 50.0))
-                    {
-                        debug_draw.draw_cross3(Mat4::from_translation(corner), colors::RED);
-                    }
-
-                    debug_draw.draw_frustum(cam, colors::WHITE);
-                    let mut light = 0.0;
-                    for plane in Frustum::from_matrix(&cam.matrix()).planes
-                    {
-                        debug_draw.draw_polyline(&plane.into_quad(4.0, 4.0), true, Rgba::from_hsla(30.0, 0.7, light, 1.0));
-                        debug_draw.draw_arrow(plane.origin().into(), (plane.origin() + plane.normal() * 2.0).into(), Vec3::Y, colors::MAGENTA);
-                        light += 1.0 / 6.0;
-                    }
-                }
-
                 let mut encoder = renderer.device().create_command_encoder(&CommandEncoderDescriptor::default());
                 {
                     {
-                        let mut scene_pass = render_passes::scene(
-                            &render_frame,
-                            &mut encoder,
-                            Some(colors::DARK_GRAY));
-
                         let view = &mut views[app_frame_number.0 as usize % views.len()];
-                        view.begin(frame_time.total_runtime, &camera, clip_camera.as_ref().unwrap_or(&camera), DebugMode::None);
+                        view.begin(
+                            frame_time.total_runtime, &camera,
+                            clip_camera.as_ref().unwrap_or(&camera),
+                            DebugMode::None);
+
+                        if let Some(cam) = &clip_camera
+                        {
+                            for corner in Frustum::get_corners(&cam.projection().to_matrix(0.1, 50.0))
+                            {
+                                view.debug_draw.draw_cross3(Mat4::from_translation(corner), colors::RED);
+                            }
+
+                            view.debug_draw.draw_frustum(cam, colors::WHITE);
+                            let mut light = 0.0;
+                            for plane in Frustum::from_matrix(&cam.matrix()).planes
+                            {
+                                view.debug_draw.draw_polyline(&plane.into_quad(4.0, 4.0), true, Rgba::from_hsla(30.0, 0.7, light, 1.0));
+                                view.debug_draw.draw_arrow(plane.origin().into(), (plane.origin() + plane.normal() * 2.0).into(), Vec3::Y, colors::MAGENTA);
+                                light += 1.0 / 6.0;
+                            }
+                        }
 
                         render_map.as_ref().map(|rm| view.draw_map(rm));
 
@@ -370,7 +372,7 @@ fn main() -> ExitReason
                             puffin::profile_scope!("Draw dude");
 
                             let sp_txfm = obj_world * Mat4::from_scale(Vec3::splat(model.bounds_sphere.radius()));
-                            debug_draw.draw_wire_sphere(sp_txfm, colors::TOMATO);
+                            view.debug_draw.draw_wire_sphere(sp_txfm, colors::TOMATO);
 
                             if let AssetSnapshot::Available(geo) = model.geometry.data()
                             {
@@ -454,13 +456,7 @@ fn main() -> ExitReason
                             //     view.draw_model_static(model, obj_world);
                             // }
                         }
-
-                        view.submit(&mut scene_pass);
-                    }
-
-                    {
-                        let mut debug_pass = render_passes::debug(&render_frame, &mut encoder);
-                        debug_draw.submit(renderer.queue(), &mut debug_pass);
+                        view.submit(&render_frame, &mut encoder);
                     }
                 }
 
@@ -469,7 +465,7 @@ fn main() -> ExitReason
             }
 
             // TODO: basic app stats can be displayed in release
-            #[cfg(debug_assertions)]
+            #[cfg(feature = "debug_gui")]
             {
                 let app_stats = debug_gui::AppStats
                 {
@@ -489,7 +485,6 @@ fn main() -> ExitReason
                 debug_menu.add(&camera);
                 debug_menu.add(assets.deref());
                 debug_menu.add(renderer.deref());
-                debug_menu.add(&debug_draw);
                 debug_menu.add(&pipeline_cache);
                 debug_menu.add(&views[app_frame_number.0 as usize % views.len()].debug_stats);
                 debug_menu.present();

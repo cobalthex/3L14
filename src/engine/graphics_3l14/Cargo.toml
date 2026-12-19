@@ -3,6 +3,7 @@ name = "graphics_3l14"
 description = "Rendering/graphics"
 workspace = "../../.."
 edition.workspace = true
+build = "build.rs"
 
 [features]
 debug_gpu_labels = []
@@ -39,3 +40,6 @@ sdl2.workspace = true # TODO: Remove this dependency here
 serde.workspace = true
 triomphe.workspace = true
 wgpu.workspace = true
+
+[build-dependencies]
+build_3l14.workspace = true

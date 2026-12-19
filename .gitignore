@@ -1,5 +1,8 @@
 .idea/
+.vscode/
 ignored/
+
+generated.rs
 
 /target
 /macros/target

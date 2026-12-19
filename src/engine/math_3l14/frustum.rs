@@ -39,8 +39,9 @@ impl Frustum
             Plane::from(rows.w_axis - rows.y_axis).normalized(), // top
             Plane::from(rows.w_axis + rows.y_axis).normalized(), // bottom
 
-            Plane::from(rows.z_axis).flipped().normalized(), // near
-            Plane::from(rows.w_axis - rows.z_axis).flipped().normalized(), // far
+            // DirectX clip depth is 0..w, so these planes are inward-facing.
+            Plane::from(rows.z_axis).normalized(), // near
+            Plane::from(rows.w_axis - rows.z_axis).normalized(), // far
         ];
         Self { planes }
     }
@@ -126,7 +127,7 @@ impl Intersects<Vec3> for Frustum
         let mut inside = true;
         for p in &self.planes
         {
-            inside &= matches!(p.get_facing(other), Facing::Behind);
+            inside &= !matches!(p.get_facing(other), Facing::Behind);
         }
         match inside
         {
@@ -142,7 +143,7 @@ impl IsOnOrInside<Sphere> for Frustum
         // TODO: simd
         for p in &self.planes
         {
-            // planes point outward
+            // Frustum planes point inward.
             let z = p.get_facing(other);
             match z
             {
@@ -175,14 +176,13 @@ mod tests
         let frustum = Frustum::from_matrix(&view_projection);
         let recip_sqrt2 = 1.0 / 2.0_f32.sqrt();
 
-        // TODO: these values are wrong
         let expected_planes = [
             Plane::new(Vec3A::new(-recip_sqrt2, 0.0, recip_sqrt2), 0.0),
             Plane::new(Vec3A::new(recip_sqrt2, 0.0, recip_sqrt2), 0.0),
             Plane::new(Vec3A::new(0.0, -recip_sqrt2, recip_sqrt2), 0.0),
             Plane::new(Vec3A::new(0.0, recip_sqrt2, recip_sqrt2), 0.0),
-            Plane::new(Vec3A::new(0.0, 0.0, -1.0), -1.0),
-            Plane::new(Vec3A::new(0.0, 0.0, 1.0), 10.0), // TODO: This seems wrong
+            Plane::new(Vec3A::new(0.0, 0.0, 1.0), -1.0),
+            Plane::new(Vec3A::new(0.0, 0.0, -1.0), 10.0),
     ];
 
         for (i, plane) in frustum.planes.iter().enumerate() {
@@ -221,6 +221,42 @@ mod tests
 
         println!("{:?}", frustum.planes);
         assert!(frustum.rhs_is_on_or_inside(sphere));
+    }
+
+    #[test]
+    fn culling_uses_positive_inside_depth_planes()
+    {
+        let projections = [
+            Mat4::perspective_lh(Angle::PI_OVER_TWO.to_radians(), 1.0, 1.0, 10.0),
+            Mat4::orthographic_lh(-5.0, 5.0, -5.0, 5.0, 1.0, 10.0),
+        ];
+
+        for projection in projections
+        {
+            for camera_z in [-4.0, 20.0]
+            {
+                let camera = Vec3::new(0.0, 0.0, camera_z);
+                let view = Mat4::look_at_lh(camera, camera + Vec3::Z, Vec3::Y);
+                let frustum = Frustum::from_matrix(&(projection * view));
+                let inside_center = camera + Vec3::Z * 5.0;
+                let inside = AABB::around_point(inside_center, Vec3::splat(0.1));
+
+                assert!(frustum.test_masked(inside, 0b0011_1111).is_some());
+                assert_eq!(frustum.get_intersection(inside_center), Intersection::Overlapping);
+                assert_eq!(frustum.get_intersection(camera + Vec3::Z * 0.5), Intersection::None);
+                assert!(frustum.rhs_is_on_or_inside(Sphere::new(inside_center, 0.1)));
+
+                let before_near = AABB::around_point(camera + Vec3::Z * 0.5, Vec3::splat(0.1));
+                let after_far = AABB::around_point(camera + Vec3::Z * 11.0, Vec3::splat(0.1));
+                assert_eq!(frustum.test_masked(before_near, 0b0011_1111), None);
+                assert_eq!(frustum.test_masked(after_far, 0b0011_1111), None);
+
+                let near_overlap = AABB::around_point(camera + Vec3::Z * 0.9, Vec3::splat(0.2));
+                assert!(frustum.test_masked(near_overlap, 0b0011_1111).is_some());
+                assert!(frustum.rhs_is_on_or_inside(Sphere::new(camera + Vec3::Z * 0.9, 0.2)));
+                assert!(!frustum.rhs_is_on_or_inside(Sphere::new(camera + Vec3::Z * 0.5, 0.1)));
+            }
+        }
     }
 
     // TODO: corners

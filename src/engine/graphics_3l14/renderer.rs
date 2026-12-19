@@ -10,7 +10,7 @@ use glam::UVec2;
 use wgpu::rwh::{HasRawDisplayHandle, HasRawWindowHandle};
 use wgpu::*;
 use input_3l14::Input;
-use nab_3l14::RenderFrameNumber;
+use nab_3l14::{log_build_features, RenderFrameNumber};
 
 type ArcSwapOpt<T> = arc_swap::ArcSwapAny<Option<Arc<T>>>;
 
@@ -78,10 +78,7 @@ impl Renderer
     {
         puffin::profile_function!();
 
-        #[cfg(debug_assertions)]
-        log::debug!("Enabled features:\n\tDebug GPU labels: {}\n\tLoad shaders directly: {}",
-            cfg!(feature = "debug_gpu_labels)"),
-            cfg!(feature = "load_shaders_directly"));
+        log_build_features!("graphics");
 
         let allow_msaa = true; // should be in some settings somewhere
 

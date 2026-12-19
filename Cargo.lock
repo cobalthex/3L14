@@ -488,6 +488,7 @@ name = "build_3l14"
 version = "0.0.0"
 dependencies = [
  "symlink",
+ "toml 1.1.4+spec-1.1.0",
  "winres",
 ]
 
@@ -1574,6 +1575,7 @@ dependencies = [
  "arrayvec",
  "asset_3l14",
  "bitcode",
+ "build_3l14",
  "containers_3l14",
  "dashmap",
  "debug_3l14",
@@ -2499,6 +2501,7 @@ version = "0.1.0"
 dependencies = [
  "build_3l14",
  "symlink",
+ "toml 1.1.4+spec-1.1.0",
 ]
 
 [[package]]

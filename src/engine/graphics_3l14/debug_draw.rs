@@ -181,7 +181,7 @@ impl DebugDraw
     {
         // TODO: option to keep text on screen?
 
-        let Some(painter) = self.gui_painter else { return };
+        let Some(painter) = self.gui_painter.as_ref() else { return };
 
         let mut position = self.camera_clip_mtx.mul_vec4(center.extend(1.0));
         if position.w < 0.0 { return } // < near clip?

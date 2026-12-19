@@ -57,6 +57,26 @@ where I: Iterator,
     out
 }
 
+#[macro_export]
+macro_rules! embed_codegen {
+    () => { include!(concat!(env!("OUT_DIR"), "/generated.rs")); };
+}
+
+// Assumes codegen_features() was called during build
+#[macro_export]
+macro_rules! log_build_features {
+    ($category_name:literal) => {
+        #[cfg(debug_assertions)]
+        {
+            log::debug!(concat!("Enabled ", $category_name, " features:"));
+            for (feature, is_enabled) in crate::BUILD_FEATURES.iter()
+            {
+                log::debug!("\t{}: {}", feature, is_enabled);
+            }
+        }
+    };
+}
+
 pub trait CliArgs: clap::Parser + Debug { fn be_quiet(&self) -> bool { false } }
 
 fn crate_name<T>() -> &'static str // hacky

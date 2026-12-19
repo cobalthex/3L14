@@ -7,7 +7,8 @@ build = "build.rs"
 
 [features]
 default = []
-frame_profiler = ["debug_3l14/frame_profiler"]
+frame_profiler = ["debug_gui", "debug_3l14/frame_profiler"]
+debug_gui = ["graphics_3l14/debug_draw"]
 
 [[bin]]
 name = "3L14"

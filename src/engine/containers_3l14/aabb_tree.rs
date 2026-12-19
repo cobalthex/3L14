@@ -58,6 +58,21 @@ impl AabbTree
     #[inline(always)] #[must_use] fn node(&self, index: u32) -> &Node { &self.nodes[index as usize] }
     #[inline(always)] #[must_use] fn node_mut(&mut self, index: u32) -> &mut Node { &mut self.nodes[index as usize] }
 
+    fn refit_node(&mut self, node_index: u32)
+    {
+        let node = self.node(node_index);
+        let left_index = node.left_or_nextfree;
+        let right_index = node.right_or_userdata;
+        let left = self.node(left_index);
+        let right = self.node(right_index);
+        let bounds = left.bounds.unioned_with(right.bounds);
+        let height = 1 + left.height.max(right.height);
+
+        let node = self.node_mut(node_index);
+        node.bounds = bounds;
+        node.height = height;
+    }
+
     pub fn insert(&mut self, bounds: AABB, value: u32)
     {
         self.leaf_count += 1;
@@ -124,16 +139,7 @@ impl AabbTree
         // debug_assert not leaf?
         while node_index.is_some()
         {
-            // todo: awkward syntax w/ ref lifetimes
-            let node = self.node(node_index.0);
-            let left_child = self.node(node.left_or_nextfree);
-            let right_child = self.node(node.right_or_userdata);
-            *self.node_mut(node_index.0) = Node
-            {
-                bounds: left_child.bounds.unioned_with(right_child.bounds),
-                height: 1 + left_child.height.max(right_child.height),
-                .. *node
-            };
+            self.refit_node(node_index.0);
 
             if should_rotate
             {
@@ -512,6 +518,20 @@ impl AabbTree
                 self.node_mut(left_right).parent_index = NodeIndex::some(rotate_root_index);
             }
         }
+
+        let (left_index, right_index) =
+        {
+            let rotate_root = self.node(rotate_root_index);
+            (rotate_root.left_or_nextfree, rotate_root.right_or_userdata)
+        };
+        for child_index in [left_index, right_index]
+        {
+            if !self.node(child_index).is_leaf()
+            {
+                self.refit_node(child_index);
+            }
+        }
+        self.refit_node(rotate_root_index);
     }
 
     // Re-order the tree for more efficient traversal
@@ -834,8 +854,8 @@ impl<'t> Iterator for AabbTreeIterOverlappingFrustum<'t>
 mod tests
 {
     use std::assert_matches;
-use super::*;
-    use glam::Vec3;
+    use super::*;
+    use glam::{Mat4, Vec3};
 
     #[test]
     fn basic()
@@ -1011,6 +1031,92 @@ use super::*;
         tree.validate(tree.root_index).unwrap();
     }
 
+    fn rotation_tree(left_is_internal: bool) -> AabbTree
+    {
+        let leaf_bounds = |x: f32| AABB::new(Vec3::new(x, -1.0, -1.0), Vec3::new(x + 1.0, 1.0, 1.0));
+        let c_bounds = AABB::new(Vec3::new(100.0, -1.0, -1.0), Vec3::new(102.0, 1.0, 1.0));
+        let a_bounds = leaf_bounds(0.0);
+        let d_bounds = leaf_bounds(1.0);
+        let b_bounds = c_bounds.unioned_with(d_bounds);
+        let root_bounds = a_bounds.unioned_with(b_bounds);
+
+        let mut tree = AabbTree::new();
+        tree.nodes.extend_from_slice(&[
+            Node
+            {
+                bounds: root_bounds,
+                left_or_nextfree: if left_is_internal { 2 } else { 1 },
+                right_or_userdata: if left_is_internal { 1 } else { 2 },
+                height: 3,
+                ..Node::default()
+            },
+            Node
+            {
+                bounds: a_bounds,
+                parent_index: NodeIndex::some(0),
+                right_or_userdata: 0,
+                ..Node::default()
+            },
+            Node
+            {
+                bounds: b_bounds,
+                parent_index: NodeIndex::some(0),
+                left_or_nextfree: 3,
+                right_or_userdata: 6,
+                height: 2,
+            },
+            Node
+            {
+                bounds: c_bounds,
+                parent_index: NodeIndex::some(2),
+                left_or_nextfree: 4,
+                right_or_userdata: 5,
+                height: 1,
+            },
+            Node
+            {
+                bounds: leaf_bounds(100.0),
+                parent_index: NodeIndex::some(3),
+                right_or_userdata: 4,
+                ..Node::default()
+            },
+            Node
+            {
+                bounds: leaf_bounds(101.0),
+                parent_index: NodeIndex::some(3),
+                right_or_userdata: 5,
+                ..Node::default()
+            },
+            Node
+            {
+                bounds: d_bounds,
+                parent_index: NodeIndex::some(2),
+                right_or_userdata: 6,
+                ..Node::default()
+            },
+        ]);
+        tree.node_count = 7;
+        tree.leaf_count = 4;
+        tree.root_index = NodeIndex::some(0);
+        tree
+    }
+
+    #[test]
+    fn rotations_recompute_heights_for_both_orientations()
+    {
+        for left_is_internal in [false, true]
+        {
+            let mut tree = rotation_tree(left_is_internal);
+            tree.validate(tree.root_index).unwrap();
+
+            tree.rotate(0);
+
+            assert_eq!(tree.node(2).height, 1);
+            assert_eq!(tree.node(0).height, 2);
+            tree.validate(tree.root_index).unwrap();
+        }
+    }
+
     #[test]
     fn validate()
     {
@@ -1180,5 +1286,25 @@ use super::*;
                 (a, 0),
                 (b, 1),
             ]);
+    }
+
+    #[test]
+    fn frustum_iteration_tracks_moving_camera()
+    {
+        let mut tree = AabbTree::new();
+        tree.insert(AABB::around_point(Vec3::new(0.0, 0.0, 1.0), Vec3::splat(0.2)), 1);
+        tree.insert(AABB::around_point(Vec3::new(0.0, 0.0, 25.0), Vec3::splat(0.2)), 2);
+        tree.insert(AABB::around_point(Vec3::new(20.0, 0.0, 25.0), Vec3::splat(0.2)), 3);
+
+        let projection = Mat4::perspective_lh(std::f32::consts::FRAC_PI_2, 1.0, 1.0, 10.0);
+        for (camera_z, expected) in [(-4.0, vec![1]), (20.0, vec![2])]
+        {
+            let camera = Vec3::new(0.0, 0.0, camera_z);
+            let view = Mat4::look_at_lh(camera, camera + Vec3::Z, Vec3::Y);
+            let frustum = Frustum::from_matrix(&(projection * view));
+            let mut visible: Vec<_> = tree.iter_overlapping(frustum).map(|(_, value)| value).collect();
+            visible.sort_unstable();
+            assert_eq!(visible, expected);
+        }
     }
 }
