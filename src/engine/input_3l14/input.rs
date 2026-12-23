@@ -1,5 +1,5 @@
 use std::time::Instant;
-use egui::TouchPhase;
+use egui::{MouseWheelSource, TouchPhase};
 use glam::IVec2;
 use sdl2::event::Event;
 use sdl2::keyboard::Mod;
@@ -211,6 +211,7 @@ impl Input
             unit: egui::MouseWheelUnit::Point,
             modifiers: keymods,
             phase: TouchPhase::Move,
+            source: MouseWheelSource::Wheel, // ?
         });
 
         for i in 0..self.mouse.buttons.len()

@@ -310,28 +310,6 @@ impl Neg for DualQuat
         }
     }
 }
-
-impl AbsDiffEq for DualQuat
-{
-    type Epsilon = f32;
-    fn default_epsilon() -> Self::Epsilon { Quat::default_epsilon() }
-    fn abs_diff_eq(&self, other: &Self, epsilon: Self::Epsilon) -> bool
-    {
-        // assumes normalized
-        self.real.abs_diff_eq(other.real, epsilon) &&
-        self.dual.abs_diff_eq(other.dual, epsilon)
-    }
-}
-impl RelativeEq for DualQuat
-{
-    fn default_max_relative() -> Self::Epsilon { Quat::default_max_relative() }
-    fn relative_eq(&self, other: &Self, epsilon: Self::Epsilon, max_relative: Self::Epsilon) -> bool
-    {
-        // assumes normalized
-        self.real.relative_eq(&other.real, epsilon, max_relative) &&
-        self.dual.relative_eq(&other.dual, epsilon, max_relative)
-    }
-}
 impl Display for DualQuat
 {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result
