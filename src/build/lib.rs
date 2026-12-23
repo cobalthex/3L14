@@ -1,32 +1,43 @@
 use std::io::Write;
 use std::{env, fs};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub mod winres;
 
-pub struct ProjectDirs
+pub struct ProjectInfo
 {
     pub root_dir: PathBuf,
-    pub out_dir: PathBuf,
+    pub target_dir: PathBuf,
 }
-impl Default for ProjectDirs
+impl ProjectInfo
+{
+    // The normalized name of the target arch as referenced by MSVC
+    // target_arch_name and auto-select based on CARGO_CFG_TARGET_ENV?
+    pub const MSVC_TARGET_ARCH_NAME: &'static str =
+    {
+        if cfg!(target_arch = "x86_64") { "x64" }
+        else if cfg!(target_arch = "aarch64") { "arm64" }
+        else { panic!("Unsupported architecture") }
+    };
+}
+impl Default for ProjectInfo
 {
     fn default() -> Self
     {
         let root_dir: PathBuf = env::var("CARGO_MANIFEST_DIR").expect("! Failed to get project root").into();
 
-        let out_dir =
+        let target_dir =
         {
             // construct with Env:CARGO_MANIFEST_DIR \target\ Env:PROFILE ?
             let mut out_dir: PathBuf = env::var("OUT_DIR").expect("! Failed to get build target dir").into();
-            out_dir.push("../../.."); // gross
+            out_dir.push("../../../..");
             out_dir.canonicalize().expect("! Failed to canonicalize Env:OUT_DIR")
         };
 
         Self
         {
             root_dir,
-            out_dir,
+            target_dir,
         }
     }
 }
@@ -61,4 +72,11 @@ pub fn build_exe()
     codegen_features();
 
     winres::generate_windows_resources();
+
+    let ProjectInfo { mut root_dir, .. } = ProjectInfo::default();
+
+    let mut sdl_dir = root_dir.clone();
+    sdl_dir.push("../../../3rdparty/sdl");
+    sdl_dir.push(ProjectInfo::MSVC_TARGET_ARCH_NAME);
+    println!(r"cargo::rustc-link-search=native={}", sdl_dir.display());
 }

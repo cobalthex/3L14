@@ -2,12 +2,11 @@ use debug_3l14::debug_gui::DebugGui;
 use egui::epaint::Shadow;
 use egui::{CornerRadius, Pos2, Rect, Stroke, Ui, Visuals};
 use parking_lot::{Mutex, RwLock};
-use sdl2::video::Window;
+use sdl3::video::Window;
 use triomphe::Arc;
 use egui_wgpu::ScreenDescriptor;
 use glam::UVec2;
-#[allow(deprecated)]
-use wgpu::rwh::{HasRawDisplayHandle, HasRawWindowHandle};
+use wgpu::rwh::{HasDisplayHandle, HasWindowHandle};
 use wgpu::*;
 use input_3l14::Input;
 use nab_3l14::{log_build_features, RenderFrameNumber};
@@ -62,13 +61,12 @@ impl Renderer
     #[must_use]
     pub fn new(window: &Window) -> Arc<Self>
     {
-        #[allow(deprecated)]
         let window_handle = SurfaceTargetUnsafe::RawHandle
         {
-            raw_display_handle: window.raw_display_handle().ok(),
-            raw_window_handle: window.raw_window_handle().expect("Failed to get window handle"),
+            raw_display_handle: window.display_handle().ok().map(|handle| handle.as_raw()),
+            raw_window_handle: window.window_handle().expect("Failed to get window handle").as_raw(),
         };
-        let window_size = window.size();
+        let window_size = window.size_in_pixels();
 
         futures::executor::block_on(Self::new_async(window_handle, window_size))
     }

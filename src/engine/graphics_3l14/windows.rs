@@ -1,4 +1,4 @@
-use sdl2::{*, video::*};
+use sdl3::{*, video::*};
 use nab_3l14::app::{AppRun, CliArgs};
 
 pub struct Windows

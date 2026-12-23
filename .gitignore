@@ -8,4 +8,4 @@ generated.rs
 /macros/target
 
 # annoying dependency issue
-SDL2*
+SDL*

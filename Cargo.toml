@@ -50,7 +50,7 @@ clap = { version = "4.6.10", features = ["derive"] }
 colog = "1.4.0"
 crossbeam = { version = "0.8.5", features = ["crossbeam-channel"] }
 dashmap = { version = "6.1.0" }
-egui = { version = "0.38.1", features = ["persistence"] }
+egui = { version = "0.38.1", features = ["persistence", "default_fonts"] }
 egui-wgpu = { version = "0.38.1" }
 enumflags2 = { version = "0.7.12", features = ["serde"] }
 erased-serde = "0.4.12"
@@ -76,7 +76,7 @@ puffin_egui = "0.30.0"
 puffin_http = "0.17.0"
 rand = "0.10.5"
 regex = "1.13.2"
-sdl2 = { version = "0.39.0", features = ["ttf", "raw-window-handle"] } ### TODO: switch to winit or use sdl3
+sdl3 = { version = "0.23.0", features = ["raw-window-handle"] }
 serde = { version = "1.0.230", features = ["derive"] }
 smallvec = "1.15.1"
 toml = { version = "1.2.3+spec-1.1.0", features = ["parse"] }

@@ -33,7 +33,7 @@ log.workspace = true
 metrohash.workspace = true
 puffin.workspace = true
 puffin_http.workspace = true
-sdl2.workspace = true
+sdl3.workspace = true
 triomphe.workspace = true
 wgpu.workspace = true
 

@@ -6,7 +6,7 @@ use graphics_3l14::Renderer;
 use input_3l14::{Input, KeyCode, KeyMods};
 use nab_3l14::app::{AppFolder, AppRun, ExitReason};
 use nab_3l14::{CompletionState, RenderFrameNumber};
-use sdl2::event::{Event as SdlEvent, WindowEvent as SdlWindowEvent};
+use sdl3::event::{Event as SdlEvent, WindowEvent as SdlWindowEvent};
 use std::time::Instant;
 use egui::TextBuffer;
 use unicase::UniCase;
@@ -96,7 +96,7 @@ fn main() -> ExitReason
 
     //// Startup ////
 
-    let sdl = sdl2::init().unwrap();
+    let sdl = sdl3::init().unwrap();
     let mut sdl_events = sdl.event_pump().unwrap();
     let sdl_video = sdl.video().unwrap();
     let mut app_frame_number = RenderFrameNumber(0);
@@ -190,18 +190,9 @@ fn main() -> ExitReason
                         completion |= CompletionState::Completed;
                     },
                     // SizeChanged?
-                    SdlEvent::Window { win_event: SdlWindowEvent::Resized(w, h), .. } =>
+                    SdlEvent::Window { win_event: SdlWindowEvent::PixelSizeChanged(w, h), .. } =>
                     {
                         renderer.resize(w as u32, h as u32);
-                    },
-                    SdlEvent::Window { win_event: SdlWindowEvent::DisplayChanged(index), .. } => 'arm:
-                    {
-                        let Ok(wind_index) = windows.main_window().display_index() else { break 'arm };
-
-                        if wind_index == index
-                        {
-                            // todo: find a way to recalculate refresh rate -- reconfigure surface_config does not work
-                        }
                     },
 
                     _ => input.handle_event(event, time_now),

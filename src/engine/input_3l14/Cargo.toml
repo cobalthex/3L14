@@ -10,7 +10,7 @@ path = "lib.rs"
 [dependencies]
 nab_3l14.workspace = true
 debug_3l14.workspace = true
-sdl2.workspace = true
+sdl3.workspace = true
 egui.workspace = true
 glam.workspace = true
 puffin.workspace = true

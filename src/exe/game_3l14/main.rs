@@ -20,8 +20,8 @@ use nab_3l14::timing::Clock;
 use nab_3l14::utils::array::init_array;
 use nab_3l14::{app, TickCount, embed_codegen, log_build_features};
 use nab_3l14::{CompletionState, RenderFrameNumber, ToggleState};
-use sdl2::event::{Event as SdlEvent, WindowEvent as SdlWindowEvent};
-use sdl2::messagebox::MessageBoxFlag;
+use sdl3::event::{Event as SdlEvent, WindowEvent as SdlWindowEvent};
+use sdl3::messagebox::MessageBoxFlag;
 use std::ops::Deref;
 use std::time::Duration;
 use wgpu::CommandEncoderDescriptor;
@@ -79,7 +79,7 @@ fn main() -> ExitReason
         {
             let _ = app::FATAL_ERROR_CB.set(|error_msg|
             {
-                let _ = sdl2::messagebox::show_simple_message_box(MessageBoxFlag::ERROR, "Fatal Error!", &error_msg, None);
+                let _ = sdl3::messagebox::show_simple_message_box(MessageBoxFlag::ERROR, "Fatal Error!", &error_msg, None);
             });
         }
         app::set_panic_hook(keep_alive);
@@ -100,7 +100,7 @@ fn main() -> ExitReason
 
     let mut clock = Clock::new();
 
-    let sdl = sdl2::init().unwrap();
+    let sdl = sdl3::init().unwrap();
     let mut sdl_events = sdl.event_pump().unwrap();
     let sdl_video = sdl.video().unwrap();
 
@@ -214,18 +214,9 @@ fn main() -> ExitReason
                             completion |= CompletionState::Completed;
                         },
                         // SizeChanged?
-                        SdlEvent::Window { win_event: SdlWindowEvent::Resized(w, h), .. } =>
+                        SdlEvent::Window { win_event: SdlWindowEvent::PixelSizeChanged(w, h), .. } =>
                         {
                             renderer.resize(w as u32, h as u32);
-                        },
-                        SdlEvent::Window { win_event: SdlWindowEvent::DisplayChanged(index), .. } => 'arm:
-                        {
-                            let Ok(wind_index) = windows.main_window().display_index() else { break 'arm };
-
-                            if wind_index == index
-                            {
-                                // todo: find a way to recalculate refresh rate -- reconfigure surface_config does not work
-                            }
                         },
 
                         _ => input.handle_event(event, frame_time.current_time),
@@ -242,12 +233,12 @@ fn main() -> ExitReason
                 completion = CompletionState::Completed;
             }
 
-            if kbd.is_press(KeyCode::Backquote)
+            if kbd.is_press(KeyCode::Grave)
             {
-                input.mouse().set_capture(ToggleState::Toggle);
+                input.mouse().set_capture(ToggleState::Toggle, windows.main_window());
             }
 
-            if input.mouse().is_captured()
+            if input.mouse().is_captured(windows.main_window())
             {
                 // todo: apply slight curve to input scale
                 // TODO: scale by FOV

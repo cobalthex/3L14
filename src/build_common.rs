@@ -1,4 +1,4 @@
-use build_3l14::ProjectDirs;
+use build_3l14::ProjectInfo;
 use std::ffi::OsStr;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -8,7 +8,7 @@ fn main()
 {
     eprintln!(">>> Running build scripts <<<");
 
-    let ProjectDirs { root_dir, out_dir } = ProjectDirs::default();
+    let ProjectInfo { root_dir, target_dir: out_dir } = ProjectInfo::default();
 
     let mut assets_symlink_target = out_dir.clone();
     assets_symlink_target.push("assets");
@@ -39,34 +39,29 @@ fn main()
         },
     }
 
-    let arch_name =
-    {
-        if cfg!(target_arch = "x86_64") { "x64" }
-        else if cfg!(target_arch = "aarch64") { "arm64" }
-        else { panic!("Unsupported architecture") }
-    };
+
 
     // if let Some(bin_name) = env::var_os("CARGO_BIN_NAME")
     // {
     //     if bin_name == "assets_builder"
     //     {
     // symlink?
-    if let Ok(thirdparty_dir) = Path::new("3rdparty").canonicalize()
-    {
-        let mut dxc_path = thirdparty_dir.join("dxc");
-        dxc_path.push(arch_name);
-        if let Err(e) = copy_dir_all(dxc_path, &out_dir, Some(&[OsStr::new("dll")]))
-        {
-            println!("cargo::warning=Failed to copy DXC: {e}");
-        }
+    let mut thirdparty_dir = root_dir.clone();
+    thirdparty_dir.push("3rdparty");
 
-        let mut sdl_path = thirdparty_dir.join("sdl");
-        sdl_path.push(arch_name);
-        println!(r"cargo:rustc-link-search=native={}", sdl_path.display());
-        if let Err(e) = copy_dir_all(sdl_path, &out_dir, Some(&[OsStr::new("dll")]))
-        {
-            println!("cargo::warning=Failed to copy SDL: {e}");
-        }
+    let mut dxc_dir = thirdparty_dir.join("dxc");
+    dxc_dir.push(ProjectInfo::MSVC_TARGET_ARCH_NAME);
+    if let Err(e) = copy_dir_all(dxc_dir, &out_dir, Some(&[OsStr::new("dll")]))
+    {
+        println!("cargo::warning=Failed to copy DXC: {e}");
+    }
+
+    let mut sdl_dir = thirdparty_dir.join("sdl");
+    sdl_dir.push(ProjectInfo::MSVC_TARGET_ARCH_NAME);
+    // individual exes must link against SDL
+    if let Err(e) = copy_dir_all(sdl_dir, &out_dir, Some(&[OsStr::new("dll")]))
+    {
+        println!("cargo::warning=Failed to copy SDL: {e}");
     }
 }
 

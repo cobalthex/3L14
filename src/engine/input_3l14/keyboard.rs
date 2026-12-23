@@ -4,8 +4,8 @@ use std::slice::Iter;
 use std::time::Instant;
 use crate::{ButtonState, InputReader};
 
-pub type KeyCode = sdl2::keyboard::Keycode;
-pub type ScanCode = sdl2::keyboard::Scancode;
+pub type KeyCode = sdl3::keyboard::Keycode;
+pub type ScanCode = sdl3::keyboard::Scancode;
 
 #[derive(Debug, Copy, Clone)]
 pub struct KeyState

@@ -1,8 +1,8 @@
 use std::time::Instant;
 use egui::{MouseWheelSource, TouchPhase};
-use glam::IVec2;
-use sdl2::event::Event;
-use sdl2::keyboard::Mod;
+use glam::Vec2;
+use sdl3::event::Event;
+use sdl3::keyboard::Mod;
 use debug_3l14::debug_gui::DebugGui;
 use super::*;
 
@@ -37,7 +37,7 @@ pub struct Input
 
 impl Input
 {
-    pub fn new(sdl: &sdl2::Sdl) -> Self
+    pub fn new(sdl: &sdl3::Sdl) -> Self
     {
         Self
         {
@@ -130,25 +130,30 @@ impl Input
 
             Event::MouseMotion { x, y, xrel, yrel, .. } =>
             {
-                self.mouse.position = IVec2::new(x, y);
-                self.mouse.position_delta = IVec2::new(xrel, yrel);
+                self.mouse.position = Vec2::new(x, y);
+                self.mouse.position_delta = Vec2::new(xrel, yrel);
             }
             Event::MouseButtonDown { mouse_btn, .. } => // double click?
             {
-                let button = &mut self.mouse.buttons[(mouse_btn as usize) - 1];
-                button.state = ButtonState::JustOn;
-                button.set_time = Some(time);
+                if let Some(index) = super::mouse::mouse_button_index(mouse_btn)
+                {
+                    let button = &mut self.mouse.buttons[index];
+                    button.state = ButtonState::JustOn;
+                    button.set_time = Some(time);
+                }
             }
             Event::MouseButtonUp { mouse_btn, .. } =>
             {
-                let button = &mut self.mouse.buttons[(mouse_btn as usize) - 1];
-                button.state = ButtonState::JustOff;
+                if let Some(index) = super::mouse::mouse_button_index(mouse_btn)
+                {
+                    let button = &mut self.mouse.buttons[index];
+                    button.state = ButtonState::JustOff;
+                }
             }
             Event::MouseWheel { x, y, .. } =>
             {
-                // precise x/y?
-                self.mouse.wheel += IVec2::new(x, y);
-                self.mouse.wheel_delta = IVec2::new(x, y);
+                self.mouse.wheel += Vec2::new(x, y);
+                self.mouse.wheel_delta = Vec2::new(x, y);
             }
 
             // Event::JoyAxisMotion { .. } => {}
@@ -196,8 +201,8 @@ impl Input
         // TODO: Context::egui_wants_pointer_input and egui_wants_keyboard_input
         let mouse_pos = egui::Pos2
         {
-            x: self.mouse.position.x as f32 / zoom_scale_factor,
-            y: self.mouse.position.y as f32 / zoom_scale_factor,
+            x: self.mouse.position.x / zoom_scale_factor,
+            y: self.mouse.position.y / zoom_scale_factor,
         };
         ri.events.push(egui::Event::PointerMoved(mouse_pos));
 
@@ -205,8 +210,8 @@ impl Input
         {
             delta: egui::Vec2
             {
-                x: self.mouse.wheel_delta.x as f32 * EGUI_SCROLL_WHEEL_SCALE,
-                y: self.mouse.wheel_delta.y as f32 * EGUI_SCROLL_WHEEL_SCALE
+                x: self.mouse.wheel_delta.x * EGUI_SCROLL_WHEEL_SCALE,
+                y: self.mouse.wheel_delta.y * EGUI_SCROLL_WHEEL_SCALE
             },
             unit: egui::MouseWheelUnit::Point,
             modifiers: keymods,

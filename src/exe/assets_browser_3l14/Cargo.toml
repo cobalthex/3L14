@@ -21,7 +21,7 @@ chrono.workspace = true
 clap.workspace = true
 egui.workspace = true
 log.workspace = true
-sdl2.workspace = true
+sdl3.workspace = true
 unicase.workspace = true
 
 [build-dependencies]
